@@ -6,6 +6,7 @@ mod merkle;
 mod signature;
 mod wallet;
 mod validation;
+mod utxo;
 
 use block::{Block, Transaction};
 use chain::Chain;
