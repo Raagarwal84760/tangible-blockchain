@@ -19,6 +19,7 @@ fn main() {
     println!("Version: 0.1.0");
     println!("Network: Development");
 
+    // Create sample transactions.
     let transactions = vec![
         Transaction {
             id: [0; 32],
@@ -36,6 +37,7 @@ fn main() {
         },
     ];
 
+    // Create the genesis block.
     let mut genesis = Block::new(
         0,
         [0; 32],
@@ -43,9 +45,11 @@ fn main() {
         0,
     );
 
+    // Calculate the transaction Merkle root.
     genesis.header.transaction_root =
         merkle_root(&genesis.transactions);
 
+    // Initialize the blockchain.
     let blockchain = Chain::new(genesis)
         .expect("Failed to initialize blockchain");
 
