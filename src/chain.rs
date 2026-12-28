@@ -7,7 +7,6 @@ pub struct Chain {
 }
 
 impl Chain {
-    /// Create a chain with its genesis block.
     pub fn new(genesis: Block) -> Result<Self, &'static str> {
         if genesis.header.height != 0 {
             return Err("Genesis block must have height 0");
@@ -22,17 +21,18 @@ impl Chain {
         })
     }
 
-    /// Return the current blockchain height.
     pub fn height(&self) -> u64 {
         self.blocks.last().unwrap().header.height
     }
 
-    /// Return the latest block hash.
     pub fn latest_hash(&self) -> [u8; 32] {
         hash_block_header(&self.blocks.last().unwrap().header)
     }
 
-    /// Add a block if its height and previous hash match.
+    pub fn latest_transaction_root(&self) -> [u8; 32] {
+        self.blocks.last().unwrap().header.transaction_root
+    }
+
     pub fn add_block(&mut self, block: Block) -> Result<(), &'static str> {
         let expected_height = self.height() + 1;
         let expected_previous_hash = self.latest_hash();
@@ -46,11 +46,9 @@ impl Chain {
         }
 
         self.blocks.push(block);
-
         Ok(())
     }
 
-    /// Return the number of blocks stored.
     pub fn block_count(&self) -> usize {
         self.blocks.len()
     }
