@@ -32,7 +32,11 @@ fn main() {
     let wallet = generate_wallet();
 
     println!("\nTangible wallet generated.");
-    println!("Public key: {}", public_key_hex(&wallet));
+
+    println!(
+        "Public key: {}",
+        public_key_hex(&wallet)
+    );
 
     println!(
         "Testnet address: {}",
@@ -74,15 +78,16 @@ fn main() {
     let transaction_bytes =
         serialize_transaction(&transactions[0]);
 
-    // STEP 5: Sign the transaction.
+    // STEP 5: Sign the transaction using the wallet.
     let transaction_signature =
         sign_message(&wallet, &transaction_bytes);
 
-    // STEP 6: Verify the transaction signature.
+    // STEP 6: Get the public key.
     let public_key = wallet
         .verifying_key()
         .to_encoded_point(false);
 
+    // STEP 7: Verify the transaction signature.
     let signature_valid = verify_signature(
         public_key.as_bytes(),
         &transaction_bytes,
@@ -91,10 +96,14 @@ fn main() {
 
     println!(
         "\nTransaction signature: {}",
-        if signature_valid { "VALID" } else { "INVALID" }
+        if signature_valid {
+            "VALID"
+        } else {
+            "INVALID"
+        }
     );
 
-    // STEP 7: Create genesis block.
+    // STEP 8: Create the genesis block.
     let mut genesis = Block::new(
         0,
         [0; 32],
@@ -102,16 +111,26 @@ fn main() {
         0,
     );
 
+    // Calculate the transaction Merkle root.
     genesis.header.transaction_root =
         merkle_root(&genesis.transactions);
 
-    // STEP 8: Initialize blockchain.
+    // STEP 9: Initialize the blockchain.
     let blockchain = Chain::new(genesis)
         .expect("Failed to initialize Tangible blockchain");
 
+    // STEP 10: Display blockchain information.
     println!("\nGenesis block initialized.");
-    println!("Blockchain height: {}", blockchain.height());
-    println!("Block count: {}", blockchain.block_count());
+
+    println!(
+        "Blockchain height: {}",
+        blockchain.height()
+    );
+
+    println!(
+        "Block count: {}",
+        blockchain.block_count()
+    );
 
     println!(
         "Transaction root: {}",
