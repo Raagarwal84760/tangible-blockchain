@@ -1,15 +1,26 @@
 
+mod block;
+
+use block::{Block, Transaction};
+
 fn main() {
     println!("================================");
     println!("       TANGIBLE BLOCKCHAIN");
     println!("================================");
 
-    println!("Project: Tangible");
+    println!("Coin: Tangible");
     println!("Ticker: TANG");
     println!("Version: 0.1.0");
-    println!("Network: Development");
 
-    println!("Tangible Blockchain node starting...");
+    let genesis_candidate = Block::new(
+        0,
+        [0; 32],
+        Vec::<Transaction>::new(),
+        0,
+    );
 
-    println!("Node initialization complete.");
+    println!("\nBlock structure initialized:");
+    println!("{:#?}", genesis_candidate);
+
+    println!("\nTangible development node initialized.");
 }
