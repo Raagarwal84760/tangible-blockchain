@@ -89,3 +89,26 @@ mod tests {
         );
     }
 }
+
+/// Serialize a transaction deterministically.
+pub fn serialize_transaction(tx: &Transaction) -> Vec<u8> {
+    let mut data = Vec::new();
+
+    data.extend_from_slice(b"TANGIBLE_TX_V1");
+
+    data.extend_from_slice(&tx.id);
+
+    let sender = tx.sender.as_bytes();
+    data.extend_from_slice(&(sender.len() as u32).to_le_bytes());
+    data.extend_from_slice(sender);
+
+    let recipient = tx.recipient.as_bytes();
+    data.extend_from_slice(&(recipient.len() as u32).to_le_bytes());
+    data.extend_from_slice(recipient);
+
+    data.extend_from_slice(&tx.amount.to_le_bytes());
+    data.extend_from_slice(&tx.fee.to_le_bytes());
+
+    data
+}
+
