@@ -1,4 +1,6 @@
 
+use crate::utxo::{TxOutput, UtxoTransaction};
+
 #[derive(Debug, Clone)]
 pub struct BlockHeader {
     pub version: u32,
@@ -12,18 +14,18 @@ pub struct BlockHeader {
 }
 
 #[derive(Debug, Clone)]
-pub struct Block {
-    pub header: BlockHeader,
-    pub transactions: Vec<Transaction>,
+pub enum Transaction {
+    Coinbase {
+        id: [u8; 32],
+        outputs: Vec<TxOutput>,
+    },
+    Transfer(UtxoTransaction),
 }
 
 #[derive(Debug, Clone)]
-pub struct Transaction {
-    pub id: [u8; 32],
-    pub sender: String,
-    pub recipient: String,
-    pub amount: u64,
-    pub fee: u64,
+pub struct Block {
+    pub header: BlockHeader,
+    pub transactions: Vec<Transaction>,
 }
 
 impl Block {
