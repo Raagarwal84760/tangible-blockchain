@@ -393,4 +393,143 @@ mod tests {
 
         assert!(set.get(&previous).is_none());
     }
+    
+    #[test]
+    fn rejects_insufficient_input_value() {
+        let signing_key =
+            SigningKey::from_bytes((&[7u8; 32]).into()).unwrap();
+
+        let public_key = signing_key
+            .verifying_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
+
+        let previous = sample_outpoint();
+        let mut set = UtxoSet::new();
+
+        set.insert(
+            previous,
+            TxOutput {
+                amount: 100,
+                public_key_hash: public_key_hash(&public_key),
+            },
+        ).unwrap();
+
+        let mut tx = UtxoTransaction {
+            id: [0; 32],
+            inputs: vec![
+                TxInput {
+                    previous_output: previous,
+                    public_key: public_key.clone(),
+                    signature: Vec::new(),
+                },
+            ],
+            outputs: vec![
+                TxOutput {
+                    amount: 110,
+                    public_key_hash: [3; 20],
+                },
+            ],
+        };
+
+        tx.id = calculate_transaction_id(&tx);
+
+        let message = serialize_unsigned_transaction(&tx);
+        let signature: Signature = signing_key.sign(&message);
+        tx.inputs[0].signature = signature.to_bytes().to_vec();
+
+        assert_eq!(
+            set.apply_transaction(&tx),
+            Err("Insufficient input value")
+        );
+
+        // Failed transactions must not consume the original output.
+        assert!(set.get(&previous).is_some());
+    }
+
+    #[test]
+    fn rejects_invalid_signature() {
+        let signing_key =
+            SigningKey::from_bytes((&[7u8; 32]).into()).unwrap();
+
+        let public_key = signing_key
+            .verifying_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
+
+        let previous = sample_outpoint();
+        let mut set = UtxoSet::new();
+
+        set.insert(
+            previous,
+            TxOutput {
+                amount: 100,
+                public_key_hash: public_key_hash(&public_key),
+            },
+        ).unwrap();
+
+        let mut tx = UtxoTransaction {
+            id: [0; 32],
+            inputs: vec![
+                TxInput {
+                    previous_output: previous,
+                    public_key: public_key.clone(),
+                    signature: vec![0; 64],
+                },
+            ],
+            outputs: vec![
+                TxOutput {
+                    amount: 90,
+                    public_key_hash: [3; 20],
+                },
+            ],
+        };
+
+        tx.id = calculate_transaction_id(&tx);
+
+        assert_eq!(
+            set.apply_transaction(&tx),
+            Err("Invalid input signature")
+        );
+
+        assert!(set.get(&previous).is_some());
+    }
+
+    #[test]
+    fn rejects_duplicate_inputs() {
+        let mut set = UtxoSet::new();
+        let previous = sample_outpoint();
+
+        set.insert(previous, sample_output()).unwrap();
+
+        let tx = UtxoTransaction {
+            id: [0; 32],
+            inputs: vec![
+                TxInput {
+                    previous_output: previous,
+                    public_key: vec![],
+                    signature: vec![],
+                },
+                TxInput {
+                    previous_output: previous,
+                    public_key: vec![],
+                    signature: vec![],
+                },
+            ],
+            outputs: vec![
+                TxOutput {
+                    amount: 90,
+                    public_key_hash: [3; 20],
+                },
+            ],
+        };
+
+        assert_eq!(
+            set.apply_transaction(&tx),
+            Err("Invalid transaction ID")
+        );
+    }
+
 }
