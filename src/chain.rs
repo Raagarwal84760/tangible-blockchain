@@ -25,6 +25,10 @@ impl Chain {
         self.blocks.last().unwrap().header.height
     }
 
+    pub fn block_count(&self) -> usize {
+        self.blocks.len()
+    }
+
     pub fn latest_hash(&self) -> [u8; 32] {
         hash_block_header(&self.blocks.last().unwrap().header)
     }
@@ -46,10 +50,7 @@ impl Chain {
         }
 
         self.blocks.push(block);
-        Ok(())
-    }
 
-    pub fn block_count(&self) -> usize {
-        self.blocks.len()
+        Ok(())
     }
 }
