@@ -5,6 +5,7 @@ mod hash;
 mod merkle;
 mod signature;
 mod wallet;
+mod validation;
 
 use block::{Block, Transaction};
 use chain::Chain;
@@ -21,6 +22,7 @@ use wallet::{
     wallet_address,
     Network,
 };
+use validation::validate_transaction;
 
 fn main() {
     println!("================================");
@@ -118,6 +120,15 @@ for tx in &transactions {
             "INVALID"
         }
     );
+    // Validate the signed transaction.
+match validate_transaction(
+    &transactions[0],
+    public_key.as_bytes(),
+    &transaction_signature,
+) {
+    Ok(()) => println!("Transaction validation: PASSED"),
+    Err(error) => println!("Transaction validation: FAILED - {}", error),
+}
 
     // STEP 8: Create the genesis block.
     let mut genesis = Block::new(
