@@ -2,37 +2,59 @@
 mod block;
 mod chain;
 mod hash;
+mod merkle;
 
 use block::{Block, Transaction};
 use chain::Chain;
 use hash::to_hex;
+use merkle::merkle_root;
 
 fn main() {
     println!("================================");
     println!("       TANGIBLE BLOCKCHAIN");
     println!("================================");
 
-    let genesis = Block::new(
+    let transactions = vec![
+        Transaction {
+            id: [0; 32],
+            sender: "Alice".to_string(),
+            recipient: "Bob".to_string(),
+            amount: 100,
+            fee: 1,
+        },
+        Transaction {
+            id: [0; 32],
+            sender: "Charlie".to_string(),
+            recipient: "David".to_string(),
+            amount: 50,
+            fee: 1,
+        },
+    ];
+
+    let mut genesis = Block::new(
         0,
         [0; 32],
-        Vec::<Transaction>::new(),
+        transactions,
         0,
     );
 
-    let mut blockchain = Chain::new(genesis)
+    genesis.header.transaction_root =
+        merkle_root(&genesis.transactions);
+
+    let blockchain = Chain::new(genesis)
         .expect("Could not create genesis chain");
 
-    println!("Ticker: TANG");
-    println!("Version: 0.1.0");
-    println!("Blockchain initialized!");
-
-    println!("Current height: {}", blockchain.height());
-    println!("Block count: {}", blockchain.block_count());
+    println!("Coin: TANG");
+    println!("Blockchain height: {}", blockchain.height());
 
     println!(
-        "Latest block hash: {}",
-        to_hex(&blockchain.latest_hash())
+        "Transaction Merkle root: {}",
+        to_hex(&blockchain_latest_root(&blockchain))
     );
 
-    println!("\nTangible development node ready.");
+    println!("Tangible development node initialized.");
+}
+
+fn blockchain_latest_root(chain: &Chain) -> [u8; 32] {
+    chain.latest_transaction_root()
 }
