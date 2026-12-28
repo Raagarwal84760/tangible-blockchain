@@ -1,94 +1,69 @@
 
-mod block;
-mod chain;
-mod hash;
-mod merkle;
-mod signature;
+use k256::ecdsa::{
+    signature::Verifier,
+    Signature,
+    VerifyingKey,
+};
 
-use block::{Block, Transaction};
-use chain::Chain;
-use hash::to_hex;
-use merkle::merkle_root;
-use signature::verify_signature;
+/// Verify a transaction signature using a secp256k1 public key.
+pub fn verify_signature(
+    public_key_bytes: &[u8],
+    message: &[u8],
+    signature_bytes: &[u8],
+) -> bool {
+    let verifying_key = match VerifyingKey::from_sec1_bytes(public_key_bytes) {
+        Ok(key) => key,
+        Err(_) => return false,
+    };
 
-fn main() {
-    println!("================================");
-    println!("       TANGIBLE BLOCKCHAIN");
-    println!("================================");
+    let signature = match Signature::from_slice(signature_bytes) {
+        Ok(sig) => sig,
+        Err(_) => return false,
+    };
 
-    println!("Coin: Tangible");
-    println!("Ticker: TANG");
-    println!("Version: 0.1.0");
-    println!("Network: Development");
+    verifying_key.verify(message, &signature).is_ok()
+}
 
-    // Check that invalid signature data is rejected.
-    let invalid_signature_rejected =
-        !verify_signature(&[], &[], &[]);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use k256::ecdsa::{
+        signature::Signer,
+        SigningKey,
+    };
 
-    println!(
-        "\nInvalid signature rejection: {}",
-        if invalid_signature_rejected {
-            "PASSED"
-        } else {
-            "FAILED"
-        }
-    );
+    #[test]
+    fn verifies_valid_signature() {
+        let signing_key = SigningKey::from_bytes((&[7u8; 32]).into())
+            .unwrap();
 
-    // Create sample transactions.
-    let transactions = vec![
-        Transaction {
-            id: [0; 32],
-            sender: "Alice".to_string(),
-            recipient: "Bob".to_string(),
-            amount: 100,
-            fee: 1,
-        },
-        Transaction {
-            id: [0; 32],
-            sender: "Charlie".to_string(),
-            recipient: "David".to_string(),
-            amount: 50,
-            fee: 1,
-        },
-    ];
+        let verifying_key = signing_key.verifying_key();
+        let message = b"Tangible transaction test";
 
-    // Create the genesis block.
-    let mut genesis = Block::new(
-        0,
-        [0; 32],
-        transactions,
-        0,
-    );
+        let signature: Signature = signing_key.sign(message);
 
-    // Calculate the transaction Merkle root.
-    genesis.header.transaction_root =
-        merkle_root(&genesis.transactions);
+        assert!(verify_signature(
+            verifying_key.to_encoded_point(false).as_bytes(),
+            message,
+            signature.to_bytes().as_slice(),
+        ));
+    }
 
-    // Initialize the blockchain.
-    let blockchain = Chain::new(genesis)
-        .expect("Failed to initialize Tangible blockchain");
+    #[test]
+    fn rejects_invalid_signature() {
+        let signing_key = SigningKey::from_bytes((&[7u8; 32]).into())
+            .unwrap();
 
-    println!("\nGenesis block initialized.");
+        let verifying_key = signing_key.verifying_key();
+        let message = b"Tangible transaction test";
 
-    println!(
-        "Blockchain height: {}",
-        blockchain.height()
-    );
+        let signature: Signature = signing_key.sign(message);
+        let wrong_message = b"Wrong transaction";
 
-    println!(
-        "Block count: {}",
-        blockchain.block_count()
-    );
-
-    println!(
-        "Transaction root: {}",
-        to_hex(&blockchain.latest_transaction_root())
-    );
-
-    println!(
-        "Block hash: {}",
-        to_hex(&blockchain.latest_hash())
-    );
-
-    println!("\nTangible development node initialized.");
+        assert!(!verify_signature(
+            verifying_key.to_encoded_point(false).as_bytes(),
+            wrong_message,
+            signature.to_bytes().as_slice(),
+        ));
+    }
 }
