@@ -568,4 +568,29 @@ mod tests {
 
         assert_eq!(set.len(), 1);
     }
+    
+    #[test]
+    fn batch_failure_does_not_change_utxo_set() {
+        let mut set = UtxoSet::new();
+        let previous = sample_outpoint();
+
+        set.insert(previous, sample_output()).unwrap();
+
+        let invalid_tx = UtxoTransaction {
+            id: [0; 32],
+            inputs: vec![],
+            outputs: vec![],
+        };
+
+        let result = set.apply_transactions(&[invalid_tx]);
+
+        assert_eq!(
+            result,
+            Err("Transaction must have inputs")
+        );
+
+        assert_eq!(set.len(), 1);
+        assert!(set.get(&previous).is_some());
+    }
+
 }
