@@ -70,3 +70,101 @@ impl Chain {
         Ok(())
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block::Transaction;
+
+    fn create_genesis() -> Block {
+        let transactions = vec![
+            Transaction {
+                id: [0; 32],
+                sender: "Alice".to_string(),
+                recipient: "Bob".to_string(),
+                amount: 100,
+                fee: 1,
+            },
+        ];
+
+        let mut genesis = Block::new(
+            0,
+            [0; 32],
+            transactions,
+            1,
+        );
+
+        genesis.header.transaction_root =
+            merkle_root(&genesis.transactions);
+
+        genesis
+    }
+
+    fn create_next_block(chain: &Chain) -> Block {
+        let transactions = vec![
+            Transaction {
+                id: [0; 32],
+                sender: "Charlie".to_string(),
+                recipient: "David".to_string(),
+                amount: 50,
+                fee: 1,
+            },
+        ];
+
+        let mut block = Block::new(
+            chain.height() + 1,
+            chain.latest_hash(),
+            transactions,
+            2,
+        );
+
+        block.header.transaction_root =
+            merkle_root(&block.transactions);
+
+        block
+    }
+
+    #[test]
+    fn accepts_valid_block() {
+        let genesis = create_genesis();
+        let mut chain = Chain::new(genesis).unwrap();
+
+        let block = create_next_block(&chain);
+
+        assert!(chain.add_block(block).is_ok());
+        assert_eq!(chain.height(), 1);
+        assert_eq!(chain.block_count(), 2);
+    }
+
+    #[test]
+    fn rejects_wrong_block_height() {
+        let genesis = create_genesis();
+        let chain = Chain::new(genesis).unwrap();
+
+        let mut block = create_next_block(&chain);
+        block.header.height = 5;
+
+        assert!(chain.validate_block(&block).is_err());
+    }
+
+    #[test]
+    fn rejects_wrong_previous_hash() {
+        let genesis = create_genesis();
+        let chain = Chain::new(genesis).unwrap();
+
+        let mut block = create_next_block(&chain);
+        block.header.previous_hash = [9; 32];
+
+        assert!(chain.validate_block(&block).is_err());
+    }
+
+    #[test]
+    fn rejects_wrong_merkle_root() {
+        let genesis = create_genesis();
+        let chain = Chain::new(genesis).unwrap();
+
+        let mut block = create_next_block(&chain);
+        block.header.transaction_root = [9; 32];
+
+        assert!(chain.validate_block(&block).is_err());
+    }
+}
