@@ -1,8 +1,8 @@
-mod signature;
 mod block;
 mod chain;
 mod hash;
 mod merkle;
+mod signature;
 
 use block::{Block, Transaction};
 use chain::Chain;
