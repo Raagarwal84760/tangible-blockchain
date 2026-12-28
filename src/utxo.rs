@@ -33,7 +33,7 @@ pub struct UtxoTransaction {
     pub inputs: Vec<TxInput>,
     pub outputs: Vec<TxOutput>,
 }
-
+#[derive(Debug, Clone)]
 pub struct UtxoSet {
     outputs: HashMap<OutPoint, TxOutput>,
 }
@@ -97,6 +97,28 @@ pub fn calculate_transaction_id(
 }
 
 impl UtxoSet {
+    pub fn apply_transactions(
+    &mut self,
+    transactions: &[UtxoTransaction],
+) -> Result<u64, &'static str> {
+    // Work on a temporary copy first.
+    let mut working_set = self.clone();
+
+    let mut total_fees = 0u64;
+
+    for tx in transactions {
+        let fee = working_set.apply_transaction(tx)?;
+
+        total_fees = total_fees
+            .checked_add(fee)
+            .ok_or("Fee total overflow")?;
+    }
+
+    // Save changes only after every transaction succeeds.
+    self.outputs = working_set.outputs;
+
+    Ok(total_fees)
+    }
     pub fn new() -> Self {
         Self {
             outputs: HashMap::new(),
