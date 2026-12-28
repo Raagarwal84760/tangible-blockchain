@@ -1,4 +1,4 @@
-
+mod signature;
 mod block;
 mod chain;
 mod hash;
