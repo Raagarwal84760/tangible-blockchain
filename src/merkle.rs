@@ -112,3 +112,8 @@ pub fn serialize_transaction(tx: &Transaction) -> Vec<u8> {
     data
 }
 
+/// Calculate a transaction ID from its serialized data.
+pub fn transaction_id(tx: &Transaction) -> [u8; 32] {
+    sha256(&serialize_transaction(tx))
+}
+
