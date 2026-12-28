@@ -21,13 +21,17 @@ fn main() {
     println!("Version: 0.1.0");
     println!("Network: Development");
 
-    // Test that the signature verification module is connected.
-    // Empty data is intentionally invalid, so this should return false.
-    let signature_test = verify_signature(&[], &[], &[]);
+    // Check that invalid signature data is rejected.
+    let invalid_signature_rejected =
+        !verify_signature(&[], &[], &[]);
 
     println!(
-        "\nSignature verification module loaded: {}",
-        !signature_test
+        "\nInvalid signature rejection: {}",
+        if invalid_signature_rejected {
+            "PASSED"
+        } else {
+            "FAILED"
+        }
     );
 
     // Create sample transactions.
@@ -48,7 +52,7 @@ fn main() {
         },
     ];
 
-    // Create genesis block.
+    // Create the genesis block.
     let mut genesis = Block::new(
         0,
         [0; 32],
@@ -56,13 +60,13 @@ fn main() {
         0,
     );
 
-    // Calculate transaction Merkle root.
+    // Calculate the transaction Merkle root.
     genesis.header.transaction_root =
         merkle_root(&genesis.transactions);
 
-    // Initialize blockchain.
+    // Initialize the blockchain.
     let blockchain = Chain::new(genesis)
-        .expect("Failed to initialize blockchain");
+        .expect("Failed to initialize Tangible blockchain");
 
     println!("\nGenesis block initialized.");
 
