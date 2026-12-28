@@ -1,6 +1,7 @@
 
 use crate::block::Block;
 use crate::hash::hash_block_header;
+use crate::merkle::merkle_root;
 
 pub struct Chain {
     blocks: Vec<Block>,
@@ -14,6 +15,12 @@ impl Chain {
 
         if genesis.header.previous_hash != [0; 32] {
             return Err("Genesis block must have a zero previous hash");
+        }
+
+        let calculated_root = merkle_root(&genesis.transactions);
+
+        if genesis.header.transaction_root != calculated_root {
+            return Err("Invalid genesis transaction root");
         }
 
         Ok(Self {
@@ -37,20 +44,29 @@ impl Chain {
         self.blocks.last().unwrap().header.transaction_root
     }
 
-    pub fn add_block(&mut self, block: Block) -> Result<(), &'static str> {
+    pub fn validate_block(&self, block: &Block) -> Result<(), &'static str> {
         let expected_height = self.height() + 1;
-        let expected_previous_hash = self.latest_hash();
 
         if block.header.height != expected_height {
             return Err("Invalid block height");
         }
 
-        if block.header.previous_hash != expected_previous_hash {
+        if block.header.previous_hash != self.latest_hash() {
             return Err("Previous block hash does not match");
         }
 
-        self.blocks.push(block);
+        let calculated_root = merkle_root(&block.transactions);
 
+        if block.header.transaction_root != calculated_root {
+            return Err("Invalid transaction Merkle root");
+        }
+
+        Ok(())
+    }
+
+    pub fn add_block(&mut self, block: Block) -> Result<(), &'static str> {
+        self.validate_block(&block)?;
+        self.blocks.push(block);
         Ok(())
     }
 }
