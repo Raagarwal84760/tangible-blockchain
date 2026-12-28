@@ -27,29 +27,19 @@ fn main() {
     println!("Ticker: TANG");
     println!("Version: 0.1.0");
     println!("Network: Development");
+
+    // STEP 1: Generate wallet FIRST.
     let wallet = generate_wallet();
 
-println!("\nTangible wallet generated.");
+    println!("\nTangible wallet generated.");
+    println!("Public key: {}", public_key_hex(&wallet));
 
-println!(
-    "Public key: {}",
-    public_key_hex(&wallet)
-);
+    println!(
+        "Testnet address: {}",
+        wallet_address(&wallet, Network::Testnet)
+    );
 
-println!(
-    "Testnet address: {}",
-    wallet_address(&wallet, Network::Testnet)
-);
-    let wallet = generate_wallet();
-
-println!("\nTangible wallet generated.");
-
-println!(
-    "Public key: {}",
-    public_key_hex(&wallet)
-);
-
-    // Check that invalid signature data is rejected.
+    // STEP 2: Check invalid signature rejection.
     let invalid_signature_rejected =
         !verify_signature(&[], &[], &[]);
 
@@ -62,7 +52,7 @@ println!(
         }
     );
 
-    // Create sample transactions.
+    // STEP 3: Create sample transactions.
     let transactions = vec![
         Transaction {
             id: [0; 32],
@@ -79,21 +69,20 @@ println!(
             fee: 1,
         },
     ];
-    
-    // Serialize the first transaction.
+
+    // STEP 4: Serialize the first transaction.
     let transaction_bytes =
         serialize_transaction(&transactions[0]);
 
-    // Sign the transaction using the wallet private key.
+    // STEP 5: Sign the transaction.
     let transaction_signature =
         sign_message(&wallet, &transaction_bytes);
 
-    // Get the wallet's public key.
+    // STEP 6: Verify the transaction signature.
     let public_key = wallet
         .verifying_key()
         .to_encoded_point(false);
 
-    // Verify the transaction signature.
     let signature_valid = verify_signature(
         public_key.as_bytes(),
         &transaction_bytes,
@@ -105,8 +94,7 @@ println!(
         if signature_valid { "VALID" } else { "INVALID" }
     );
 
-
-    // Create the genesis block.
+    // STEP 7: Create genesis block.
     let mut genesis = Block::new(
         0,
         [0; 32],
@@ -114,25 +102,16 @@ println!(
         0,
     );
 
-    // Calculate the transaction Merkle root.
     genesis.header.transaction_root =
         merkle_root(&genesis.transactions);
 
-    // Initialize the blockchain.
+    // STEP 8: Initialize blockchain.
     let blockchain = Chain::new(genesis)
         .expect("Failed to initialize Tangible blockchain");
 
     println!("\nGenesis block initialized.");
-
-    println!(
-        "Blockchain height: {}",
-        blockchain.height()
-    );
-
-    println!(
-        "Block count: {}",
-        blockchain.block_count()
-    );
+    println!("Blockchain height: {}", blockchain.height());
+    println!("Block count: {}", blockchain.block_count());
 
     println!(
         "Transaction root: {}",
