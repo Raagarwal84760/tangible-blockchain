@@ -1,5 +1,4 @@
 
-
 [package]
 name = "tangible-blockchain"
 version = "0.1.0"
@@ -7,3 +6,4 @@ edition = "2021"
 description = "Independent Tangible Blockchain node"
 
 [dependencies]
+sha2 = "0.10"
