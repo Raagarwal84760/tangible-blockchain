@@ -7,3 +7,4 @@ description = "Independent Tangible Blockchain node"
 
 [dependencies]
 sha2 = "0.10"
+k256 = { version = "0.13", features = ["ecdsa"] }
