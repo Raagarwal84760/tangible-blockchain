@@ -9,8 +9,8 @@ mod wallet;
 use block::{Block, Transaction};
 use chain::Chain;
 use hash::to_hex;
-use merkle::merkle_root;
-use signature::verify_signature;
+use merkle::{merkle_root, serialize_transaction};
+use signature::{sign_message, verify_signature};
 use wallet::{
     generate_wallet,
     public_key_hex,
@@ -79,6 +79,32 @@ println!(
             fee: 1,
         },
     ];
+    
+    // Serialize the first transaction.
+    let transaction_bytes =
+        serialize_transaction(&transactions[0]);
+
+    // Sign the transaction using the wallet private key.
+    let transaction_signature =
+        sign_message(&wallet, &transaction_bytes);
+
+    // Get the wallet's public key.
+    let public_key = wallet
+        .verifying_key()
+        .to_encoded_point(false);
+
+    // Verify the transaction signature.
+    let signature_valid = verify_signature(
+        public_key.as_bytes(),
+        &transaction_bytes,
+        &transaction_signature,
+    );
+
+    println!(
+        "\nTransaction signature: {}",
+        if signature_valid { "VALID" } else { "INVALID" }
+    );
+
 
     // Create the genesis block.
     let mut genesis = Block::new(
