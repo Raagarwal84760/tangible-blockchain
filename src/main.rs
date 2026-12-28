@@ -11,7 +11,12 @@ use chain::Chain;
 use hash::to_hex;
 use merkle::merkle_root;
 use signature::verify_signature;
-use wallet::{generate_wallet, public_key_hex};
+use wallet::{
+    generate_wallet,
+    public_key_hex,
+    wallet_address,
+    Network,
+};
 
 fn main() {
     println!("================================");
@@ -22,6 +27,19 @@ fn main() {
     println!("Ticker: TANG");
     println!("Version: 0.1.0");
     println!("Network: Development");
+    let wallet = generate_wallet();
+
+println!("\nTangible wallet generated.");
+
+println!(
+    "Public key: {}",
+    public_key_hex(&wallet)
+);
+
+println!(
+    "Testnet address: {}",
+    wallet_address(&wallet, Network::Testnet)
+);
     let wallet = generate_wallet();
 
 println!("\nTangible wallet generated.");
