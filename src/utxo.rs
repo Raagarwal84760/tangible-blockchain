@@ -1,5 +1,11 @@
-
 use std::collections::HashMap;
+
+use k256::ecdsa::signature::Signer;
+use k256::ecdsa::{Signature, SigningKey};
+use ripemd::Ripemd160;
+use sha2::{Digest, Sha256};
+
+use crate::signature::verify_signature;
 
 /// Identifies a specific transaction output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,6 +40,61 @@ pub struct UtxoTransaction {
 /// Stores all currently unspent transaction outputs.
 pub struct UtxoSet {
     outputs: HashMap<OutPoint, TxOutput>,
+}
+
+/// Calculate a public-key hash: RIPEMD160(SHA256(public key)).
+pub fn public_key_hash(public_key: &[u8]) -> [u8; 20] {
+    let sha_hash = Sha256::digest(public_key);
+    let ripe_hash = Ripemd160::digest(sha_hash);
+
+    let mut result = [0u8; 20];
+    result.copy_from_slice(&ripe_hash);
+    result
+}
+
+/// Serialize transaction data without signatures.
+pub fn serialize_unsigned_transaction(
+    tx: &UtxoTransaction,
+) -> Vec<u8> {
+    let mut data = Vec::new();
+
+    data.extend_from_slice(b"TANGIBLE_UTXO_TX_V1");
+
+    data.extend_from_slice(&(tx.inputs.len() as u32).to_le_bytes());
+
+    for input in &tx.inputs {
+        data.extend_from_slice(&input.previous_output.transaction_id);
+        data.extend_from_slice(
+            &input.previous_output.output_index.to_le_bytes()
+        );
+
+        data.extend_from_slice(
+            &(input.public_key.len() as u32).to_le_bytes()
+        );
+        data.extend_from_slice(&input.public_key);
+    }
+
+    data.extend_from_slice(&(tx.outputs.len() as u32).to_le_bytes());
+
+    for output in &tx.outputs {
+        data.extend_from_slice(&output.amount.to_le_bytes());
+        data.extend_from_slice(&output.public_key_hash);
+    }
+
+    data
+}
+
+/// Calculate the transaction ID.
+pub fn calculate_transaction_id(
+    tx: &UtxoTransaction,
+) -> [u8; 32] {
+    let hash = Sha256::digest(
+        serialize_unsigned_transaction(tx)
+    );
+
+    let mut result = [0u8; 32];
+    result.copy_from_slice(&hash);
+    result
 }
 
 impl UtxoSet {
@@ -75,14 +136,119 @@ impl UtxoSet {
         self.outputs.remove(outpoint)
     }
 
-    /// Return the number of unspent outputs.
+    /// Number of unspent outputs.
     pub fn len(&self) -> usize {
         self.outputs.len()
     }
 
-    /// Check whether the UTXO set is empty.
+    /// Check whether the set is empty.
     pub fn is_empty(&self) -> bool {
         self.outputs.is_empty()
+    }
+
+    /// Validate and apply a UTXO transaction.
+    pub fn apply_transaction(
+        &mut self,
+        tx: &UtxoTransaction,
+    ) -> Result<u64, &'static str> {
+        if tx.inputs.is_empty() {
+            return Err("Transaction must have inputs");
+        }
+
+        if tx.outputs.is_empty() {
+            return Err("Transaction must have outputs");
+        }
+
+        if tx.id != calculate_transaction_id(tx) {
+            return Err("Invalid transaction ID");
+        }
+
+        let message = serialize_unsigned_transaction(tx);
+
+        let mut seen_inputs = std::collections::HashSet::new();
+        let mut input_total = 0u64;
+
+        // Validate every input before changing the UTXO set.
+        for input in &tx.inputs {
+            if !seen_inputs.insert(input.previous_output) {
+                return Err("Duplicate transaction input");
+            }
+
+            let previous_output = self.outputs
+                .get(&input.previous_output)
+                .ok_or("Referenced output does not exist or is spent")?;
+
+            if public_key_hash(&input.public_key)
+                != previous_output.public_key_hash
+            {
+                return Err("Public key does not own this output");
+            }
+
+            if !verify_signature(
+                &input.public_key,
+                &message,
+                &input.signature,
+            ) {
+                return Err("Invalid input signature");
+            }
+
+            input_total = input_total
+                .checked_add(previous_output.amount)
+                .ok_or("Input value overflow")?;
+        }
+
+        let mut output_total = 0u64;
+
+        for output in &tx.outputs {
+            if output.amount == 0 {
+                return Err("Output amount must be greater than zero");
+            }
+
+            output_total = output_total
+                .checked_add(output.amount)
+                .ok_or("Output value overflow")?;
+        }
+
+        if output_total > input_total {
+            return Err("Insufficient input value");
+        }
+
+        // Check output identifiers before changing the set.
+        for (index, _) in tx.outputs.iter().enumerate() {
+            let output_index =
+                u32::try_from(index).map_err(|_| "Too many outputs")?;
+
+            let outpoint = OutPoint {
+                transaction_id: tx.id,
+                output_index,
+            };
+
+            if self.outputs.contains_key(&outpoint) {
+                return Err("Transaction output already exists");
+            }
+        }
+
+        let fee = input_total - output_total;
+
+        // All checks passed. Spend the inputs.
+        for input in &tx.inputs {
+            self.outputs.remove(&input.previous_output);
+        }
+
+        // Add the new outputs.
+        for (index, output) in tx.outputs.iter().enumerate() {
+            let output_index =
+                u32::try_from(index).expect("Output count was checked");
+
+            let outpoint = OutPoint {
+                transaction_id: tx.id,
+                output_index,
+            };
+
+            self.outputs.insert(outpoint, output.clone());
+        }
+
+        Ok(fee)
     }
 }
 
@@ -107,7 +273,6 @@ mod tests {
     #[test]
     fn creates_empty_utxo_set() {
         let set = UtxoSet::new();
-
         assert!(set.is_empty());
         assert_eq!(set.len(), 0);
     }
@@ -129,9 +294,7 @@ mod tests {
 
         set.insert(outpoint, sample_output()).unwrap();
 
-        let removed = set.remove(&outpoint);
-
-        assert!(removed.is_some());
+        assert!(set.remove(&outpoint).is_some());
         assert!(set.is_empty());
     }
 
@@ -155,5 +318,79 @@ mod tests {
         };
 
         assert!(set.insert(sample_outpoint(), output).is_err());
+    }
+
+    #[test]
+    fn spends_output_and_creates_change() {
+        let signing_key =
+            SigningKey::from_bytes((&[7u8; 32]).into()).unwrap();
+
+        let public_key = signing_key
+            .verifying_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
+
+        let mut set = UtxoSet::new();
+
+        let previous = sample_outpoint();
+
+        set.insert(
+            previous,
+            TxOutput {
+                amount: 100,
+                public_key_hash: public_key_hash(&public_key),
+            },
+        ).unwrap();
+
+        let mut tx = UtxoTransaction {
+            id: [0; 32],
+            inputs: vec![
+                TxInput {
+                    previous_output: previous,
+                    public_key: public_key.clone(),
+                    signature: Vec::new(),
+                },
+            ],
+            outputs: vec![
+                TxOutput {
+                    amount: 90,
+                    public_key_hash: [3; 20],
+                },
+            ],
+        };
+
+        tx.id = calculate_transaction_id(&tx);
+
+        let message = serialize_unsigned_transaction(&tx);
+
+        let signature: Signature = signing_key.sign(&message);
+
+        tx.inputs[0].signature =
+            signature.to_bytes().to_vec();
+
+        let fee = set.apply_transaction(&tx).unwrap();
+
+        assert_eq!(fee, 10);
+        assert!(set.get(&previous).is_none());
+
+        let new_output = OutPoint {
+            transaction_id: tx.id,
+            output_index: 0,
+        };
+
+        assert_eq!(set.get(&new_output).unwrap().amount, 90);
+    }
+
+    #[test]
+    fn rejects_double_spending() {
+        let mut set = UtxoSet::new();
+        let previous = sample_outpoint();
+
+        set.insert(previous, sample_output()).unwrap();
+
+        assert!(set.remove(&previous).is_some());
+
+        assert!(set.get(&previous).is_none());
     }
 }
