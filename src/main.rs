@@ -1,4 +1,4 @@
-
+mod wallet;
 mod block;
 mod chain;
 mod hash;
