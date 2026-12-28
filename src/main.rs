@@ -1,15 +1,17 @@
-mod wallet;
+
 mod block;
 mod chain;
 mod hash;
 mod merkle;
 mod signature;
+mod wallet;
 
 use block::{Block, Transaction};
 use chain::Chain;
 use hash::to_hex;
 use merkle::merkle_root;
 use signature::verify_signature;
+use wallet::{generate_wallet, public_key_hex};
 
 fn main() {
     println!("================================");
@@ -20,6 +22,14 @@ fn main() {
     println!("Ticker: TANG");
     println!("Version: 0.1.0");
     println!("Network: Development");
+    let wallet = generate_wallet();
+
+println!("\nTangible wallet generated.");
+
+println!(
+    "Public key: {}",
+    public_key_hex(&wallet)
+);
 
     // Check that invalid signature data is rejected.
     let invalid_signature_rejected =
