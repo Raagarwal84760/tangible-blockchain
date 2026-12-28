@@ -14,6 +14,11 @@ fn main() {
     println!("       TANGIBLE BLOCKCHAIN");
     println!("================================");
 
+    println!("Coin: Tangible");
+    println!("Ticker: TANG");
+    println!("Version: 0.1.0");
+    println!("Network: Development");
+
     let transactions = vec![
         Transaction {
             id: [0; 32],
@@ -42,19 +47,29 @@ fn main() {
         merkle_root(&genesis.transactions);
 
     let blockchain = Chain::new(genesis)
-        .expect("Could not create genesis chain");
+        .expect("Failed to initialize blockchain");
 
-    println!("Coin: TANG");
-    println!("Blockchain height: {}", blockchain.height());
+    println!("\nGenesis block initialized.");
 
     println!(
-        "Transaction Merkle root: {}",
-        to_hex(&blockchain_latest_root(&blockchain))
+        "Blockchain height: {}",
+        blockchain.height()
     );
 
-    println!("Tangible development node initialized.");
-}
+    println!(
+        "Block count: {}",
+        blockchain.block_count()
+    );
 
-fn blockchain_latest_root(chain: &Chain) -> [u8; 32] {
-    chain.latest_transaction_root()
+    println!(
+        "Transaction root: {}",
+        to_hex(&blockchain.latest_transaction_root())
+    );
+
+    println!(
+        "Block hash: {}",
+        to_hex(&blockchain.latest_hash())
+    );
+
+    println!("\nTangible development node initialized.");
 }
