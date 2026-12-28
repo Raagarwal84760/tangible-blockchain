@@ -8,14 +8,12 @@ use sha2::{Digest, Sha256};
 
 use crate::signature::verify_signature;
 
-/// Identifies a specific transaction output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OutPoint {
     pub transaction_id: [u8; 32],
     pub output_index: u32,
 }
 
-/// An input spends a previously created output.
 #[derive(Debug, Clone)]
 pub struct TxInput {
     pub previous_output: OutPoint,
@@ -23,14 +21,12 @@ pub struct TxInput {
     pub signature: Vec<u8>,
 }
 
-/// An output creates spendable value.
 #[derive(Debug, Clone)]
 pub struct TxOutput {
     pub amount: u64,
     pub public_key_hash: [u8; 20],
 }
 
-/// A Bitcoin-inspired transaction.
 #[derive(Debug, Clone)]
 pub struct UtxoTransaction {
     pub id: [u8; 32],
@@ -38,7 +34,6 @@ pub struct UtxoTransaction {
     pub outputs: Vec<TxOutput>,
 }
 
-/// Stores all currently unspent transaction outputs.
 pub struct UtxoSet {
     outputs: HashMap<OutPoint, TxOutput>,
 }
@@ -60,7 +55,6 @@ pub fn serialize_unsigned_transaction(
     let mut data = Vec::new();
 
     data.extend_from_slice(b"TANGIBLE_UTXO_TX_V1");
-
     data.extend_from_slice(&(tx.inputs.len() as u32).to_le_bytes());
 
     for input in &tx.inputs {
@@ -103,14 +97,12 @@ pub fn calculate_transaction_id(
 }
 
 impl UtxoSet {
-    /// Create an empty UTXO set.
     pub fn new() -> Self {
         Self {
             outputs: HashMap::new(),
         }
     }
 
-    /// Add an unspent output.
     pub fn insert(
         &mut self,
         outpoint: OutPoint,
@@ -128,12 +120,10 @@ impl UtxoSet {
         Ok(())
     }
 
-    /// Find an unspent output.
     pub fn get(&self, outpoint: &OutPoint) -> Option<&TxOutput> {
         self.outputs.get(outpoint)
     }
 
-    /// Remove a spent output.
     pub fn remove(
         &mut self,
         outpoint: &OutPoint,
@@ -141,12 +131,10 @@ impl UtxoSet {
         self.outputs.remove(outpoint)
     }
 
-    /// Number of unspent outputs.
     pub fn len(&self) -> usize {
         self.outputs.len()
     }
 
-    /// Check whether the set is empty.
     pub fn is_empty(&self) -> bool {
         self.outputs.is_empty()
     }
@@ -169,11 +157,10 @@ impl UtxoSet {
         }
 
         let message = serialize_unsigned_transaction(tx);
-
         let mut seen_inputs = HashSet::new();
         let mut input_total = 0u64;
 
-        // Validate every input before changing the UTXO set.
+        // Validate every input before modifying the UTXO set.
         for input in &tx.inputs {
             if !seen_inputs.insert(input.previous_output) {
                 return Err("Duplicate transaction input");
@@ -218,7 +205,7 @@ impl UtxoSet {
             return Err("Insufficient input value");
         }
 
-        // Check output identifiers before changing the set.
+        // Check output identifiers before modifying the set.
         for (index, _) in tx.outputs.iter().enumerate() {
             let output_index =
                 u32::try_from(index).map_err(|_| "Too many outputs")?;
@@ -235,12 +222,12 @@ impl UtxoSet {
 
         let fee = input_total - output_total;
 
-        // All checks passed. Spend the inputs.
+        // Spend the inputs.
         for input in &tx.inputs {
             self.outputs.remove(&input.previous_output);
         }
 
-        // Add the new outputs.
+        // Create the new outputs.
         for (index, output) in tx.outputs.iter().enumerate() {
             let output_index =
                 u32::try_from(index).expect("Output count was checked");
@@ -447,7 +434,6 @@ mod tests {
             Err("Insufficient input value")
         );
 
-        // Failed transactions must not consume the original output.
         assert!(set.get(&previous).is_some());
     }
 
@@ -502,23 +488,38 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_inputs() {
-        let mut set = UtxoSet::new();
-        let previous = sample_outpoint();
+        let signing_key =
+            SigningKey::from_bytes((&[7u8; 32]).into()).unwrap();
 
-        set.insert(previous, sample_output()).unwrap();
+        let public_key = signing_key
+            .verifying_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
+
+        let previous = sample_outpoint();
+        let mut set = UtxoSet::new();
+
+        set.insert(
+            previous,
+            TxOutput {
+                amount: 100,
+                public_key_hash: public_key_hash(&public_key),
+            },
+        ).unwrap();
 
         let mut tx = UtxoTransaction {
             id: [0; 32],
             inputs: vec![
                 TxInput {
                     previous_output: previous,
-                    public_key: vec![],
-                    signature: vec![],
+                    public_key: public_key.clone(),
+                    signature: Vec::new(),
                 },
                 TxInput {
                     previous_output: previous,
-                    public_key: vec![],
-                    signature: vec![],
+                    public_key: public_key.clone(),
+                    signature: Vec::new(),
                 },
             ],
             outputs: vec![
@@ -530,6 +531,13 @@ mod tests {
         };
 
         tx.id = calculate_transaction_id(&tx);
+
+        let message = serialize_unsigned_transaction(&tx);
+        let signature: Signature = signing_key.sign(&message);
+
+        for input in &mut tx.inputs {
+            input.signature = signature.to_bytes().to_vec();
+        }
 
         assert_eq!(
             set.apply_transaction(&tx),
