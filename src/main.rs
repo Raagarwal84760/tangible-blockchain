@@ -1,7 +1,9 @@
 
 mod block;
+mod hash;
 
 use block::{Block, Transaction};
+use hash::{hash_block_header, to_hex};
 
 fn main() {
     println!("================================");
@@ -19,8 +21,10 @@ fn main() {
         0,
     );
 
-    println!("\nBlock structure initialized:");
-    println!("{:#?}", genesis_candidate);
+    let block_hash = hash_block_header(&genesis_candidate.header);
+
+    println!("\nBlock height: {}", genesis_candidate.header.height);
+    println!("Block hash: {}", to_hex(&block_hash));
 
     println!("\nTangible development node initialized.");
 }
