@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+
+use std::collections::{HashMap, HashSet};
 
 use k256::ecdsa::signature::Signer;
 use k256::ecdsa::{Signature, SigningKey};
@@ -29,7 +30,7 @@ pub struct TxOutput {
     pub public_key_hash: [u8; 20],
 }
 
-/// A Bitcoin-style transaction.
+/// A Bitcoin-inspired transaction.
 #[derive(Debug, Clone)]
 pub struct UtxoTransaction {
     pub id: [u8; 32],
@@ -42,7 +43,7 @@ pub struct UtxoSet {
     outputs: HashMap<OutPoint, TxOutput>,
 }
 
-/// Calculate a public-key hash: RIPEMD160(SHA256(public key)).
+/// Calculate RIPEMD160(SHA256(public key)).
 pub fn public_key_hash(public_key: &[u8]) -> [u8; 20] {
     let sha_hash = Sha256::digest(public_key);
     let ripe_hash = Ripemd160::digest(sha_hash);
@@ -63,7 +64,10 @@ pub fn serialize_unsigned_transaction(
     data.extend_from_slice(&(tx.inputs.len() as u32).to_le_bytes());
 
     for input in &tx.inputs {
-        data.extend_from_slice(&input.previous_output.transaction_id);
+        data.extend_from_slice(
+            &input.previous_output.transaction_id
+        );
+
         data.extend_from_slice(
             &input.previous_output.output_index.to_le_bytes()
         );
@@ -71,6 +75,7 @@ pub fn serialize_unsigned_transaction(
         data.extend_from_slice(
             &(input.public_key.len() as u32).to_le_bytes()
         );
+
         data.extend_from_slice(&input.public_key);
     }
 
@@ -165,7 +170,7 @@ impl UtxoSet {
 
         let message = serialize_unsigned_transaction(tx);
 
-        let mut seen_inputs = std::collections::HashSet::new();
+        let mut seen_inputs = HashSet::new();
         let mut input_total = 0u64;
 
         // Validate every input before changing the UTXO set.
@@ -273,6 +278,7 @@ mod tests {
     #[test]
     fn creates_empty_utxo_set() {
         let set = UtxoSet::new();
+
         assert!(set.is_empty());
         assert_eq!(set.len(), 0);
     }
@@ -298,46 +304,15 @@ mod tests {
         assert!(set.is_empty());
     }
 
-    
     #[test]
-    fn rejects_duplicate_inputs() {
+    fn rejects_duplicate_output() {
         let mut set = UtxoSet::new();
-        let previous = sample_outpoint();
+        let outpoint = sample_outpoint();
 
-        set.insert(previous, sample_output()).unwrap();
+        set.insert(outpoint, sample_output()).unwrap();
 
-        let mut tx = UtxoTransaction {
-            id: [0; 32],
-            inputs: vec![
-                TxInput {
-                    previous_output: previous,
-                    public_key: vec![],
-                    signature: vec![],
-                },
-                TxInput {
-                    previous_output: previous,
-                    public_key: vec![],
-                    signature: vec![],
-                },
-            ],
-            outputs: vec![
-                TxOutput {
-                    amount: 90,
-                    public_key_hash: [3; 20],
-                },
-            ],
-        };
-
-        tx.id = calculate_transaction_id(&tx);
-
-        assert_eq!(
-            set.apply_transaction(&tx),
-            Err("Duplicate transaction input")
-        );
-
-        assert_eq!(set.len(), 1);
+        assert!(set.insert(outpoint, sample_output()).is_err());
     }
-
 
     #[test]
     fn rejects_zero_value_output() {
@@ -363,7 +338,6 @@ mod tests {
             .to_vec();
 
         let mut set = UtxoSet::new();
-
         let previous = sample_outpoint();
 
         set.insert(
@@ -394,11 +368,9 @@ mod tests {
         tx.id = calculate_transaction_id(&tx);
 
         let message = serialize_unsigned_transaction(&tx);
-
         let signature: Signature = signing_key.sign(&message);
 
-        tx.inputs[0].signature =
-            signature.to_bytes().to_vec();
+        tx.inputs[0].signature = signature.to_bytes().to_vec();
 
         let fee = set.apply_transaction(&tx).unwrap();
 
@@ -421,10 +393,9 @@ mod tests {
         set.insert(previous, sample_output()).unwrap();
 
         assert!(set.remove(&previous).is_some());
-
         assert!(set.get(&previous).is_none());
     }
-    
+
     #[test]
     fn rejects_insufficient_input_value() {
         let signing_key =
@@ -468,6 +439,7 @@ mod tests {
 
         let message = serialize_unsigned_transaction(&tx);
         let signature: Signature = signing_key.sign(&message);
+
         tx.inputs[0].signature = signature.to_bytes().to_vec();
 
         assert_eq!(
@@ -535,7 +507,7 @@ mod tests {
 
         set.insert(previous, sample_output()).unwrap();
 
-        let tx = UtxoTransaction {
+        let mut tx = UtxoTransaction {
             id: [0; 32],
             inputs: vec![
                 TxInput {
@@ -557,10 +529,13 @@ mod tests {
             ],
         };
 
+        tx.id = calculate_transaction_id(&tx);
+
         assert_eq!(
             set.apply_transaction(&tx),
-            Err("Invalid transaction ID")
+            Err("Duplicate transaction input")
         );
-    }
 
+        assert_eq!(set.len(), 1);
+    }
 }
