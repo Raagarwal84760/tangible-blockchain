@@ -298,15 +298,46 @@ mod tests {
         assert!(set.is_empty());
     }
 
+    
     #[test]
-    fn rejects_duplicate_output() {
+    fn rejects_duplicate_inputs() {
         let mut set = UtxoSet::new();
-        let outpoint = sample_outpoint();
+        let previous = sample_outpoint();
 
-        set.insert(outpoint, sample_output()).unwrap();
+        set.insert(previous, sample_output()).unwrap();
 
-        assert!(set.insert(outpoint, sample_output()).is_err());
+        let mut tx = UtxoTransaction {
+            id: [0; 32],
+            inputs: vec![
+                TxInput {
+                    previous_output: previous,
+                    public_key: vec![],
+                    signature: vec![],
+                },
+                TxInput {
+                    previous_output: previous,
+                    public_key: vec![],
+                    signature: vec![],
+                },
+            ],
+            outputs: vec![
+                TxOutput {
+                    amount: 90,
+                    public_key_hash: [3; 20],
+                },
+            ],
+        };
+
+        tx.id = calculate_transaction_id(&tx);
+
+        assert_eq!(
+            set.apply_transaction(&tx),
+            Err("Duplicate transaction input")
+        );
+
+        assert_eq!(set.len(), 1);
     }
+
 
     #[test]
     fn rejects_zero_value_output() {
