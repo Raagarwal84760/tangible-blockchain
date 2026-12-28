@@ -9,7 +9,11 @@ mod wallet;
 use block::{Block, Transaction};
 use chain::Chain;
 use hash::to_hex;
-use merkle::{merkle_root, serialize_transaction};
+use merkle::{
+    merkle_root,
+    serialize_transaction,
+    transaction_id,
+};
 use signature::{sign_message, verify_signature};
 use wallet::{
     generate_wallet,
@@ -73,6 +77,18 @@ fn main() {
             fee: 1,
         },
     ];
+    // Calculate transaction IDs.
+let mut transactions = transactions;
+
+for tx in transactions.iter_mut() {
+    tx.id = transaction_id(tx);
+}
+
+println!("\nTransaction IDs generated:");
+
+for tx in &transactions {
+    println!("{}", to_hex(&tx.id));
+}
 
     // STEP 4: Serialize the first transaction.
     let transaction_bytes =
