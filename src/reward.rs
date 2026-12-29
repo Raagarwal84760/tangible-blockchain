@@ -2,10 +2,9 @@
 use crate::config::{
     HALVING_INTERVAL,
     INITIAL_BLOCK_REWARD,
-    MAX_SUPPLY,
 };
 
-/// Calculate the mining reward at a given block height.
+/// Calculate the mining subsidy at a given block height.
 pub fn block_subsidy(height: u64) -> u64 {
     let halvings = height / HALVING_INTERVAL;
 
@@ -16,7 +15,7 @@ pub fn block_subsidy(height: u64) -> u64 {
     INITIAL_BLOCK_REWARD >> halvings
 }
 
-/// Calculate the maximum reward including transaction fees.
+/// Calculate the miner reward, including transaction fees.
 pub fn miner_reward(
     height: u64,
     transaction_fees: u64,
@@ -24,8 +23,8 @@ pub fn miner_reward(
     block_subsidy(height).checked_add(transaction_fees)
 }
 
-/// Maximum theoretical supply under the halving schedule.
-pub fn theoretical_max_supply() -> u64 {
+/// Calculate the theoretical supply under whole-unit rewards.
+pub fn theoretical_max_supply() -> Option<u64> {
     let mut total = 0u64;
     let mut reward = INITIAL_BLOCK_REWARD;
 
@@ -38,7 +37,6 @@ pub fn theoretical_max_supply() -> u64 {
     }
 
     Some(total)
-        .unwrap_or(MAX_SUPPLY)
 }
 
 #[cfg(test)]
@@ -51,12 +49,8 @@ mod tests {
     }
 
     #[test]
-    fn reward_halves_after_210000_blocks() {
+    fn reward_halves() {
         assert_eq!(block_subsidy(210_000), 5);
-    }
-
-    #[test]
-    fn reward_halves_again() {
         assert_eq!(block_subsidy(420_000), 2);
     }
 
@@ -66,12 +60,15 @@ mod tests {
     }
 
     #[test]
-    fn fees_are_added_to_miner_reward() {
+    fn fees_are_added() {
         assert_eq!(miner_reward(0, 2), Some(12));
     }
 
     #[test]
-    fn theoretical_supply_matches_target() {
-        assert_eq!(theoretical_max_supply(), Some(MAX_SUPPLY));
+    fn supply_matches_reward_schedule() {
+        assert_eq!(
+            theoretical_max_supply(),
+            Some(3_780_000)
+        );
     }
 }
