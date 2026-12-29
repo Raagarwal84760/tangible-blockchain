@@ -1,6 +1,3 @@
-
-
-use crate::amount::UNITS_PER_TANG;
 use crate::config::MAX_SUPPLY;
 use crate::hash::sha256;
 use crate::reward::block_subsidy;
@@ -74,10 +71,8 @@ pub fn maximum_coinbase_amount(
     height: u64,
     transaction_fees: u64,
 ) -> Option<u64> {
-    let subsidy = block_subsidy(height)
-        .checked_mul(UNITS_PER_TANG)?;
-
-    subsidy.checked_add(transaction_fees)
+    block_subsidy(height)
+        .checked_add(transaction_fees)
 }
 
 /// Check that the miner does not claim more than permitted.
