@@ -1,67 +1,88 @@
 
-use crate::block::Transaction;
+use crate::block::BlockTransaction;
 use crate::hash::sha256;
+use crate::transaction::UtxoTransaction;
 
-/// Serialize transaction contents without including its ID.
-pub fn serialize_transaction(tx: &Transaction) -> Vec<u8> {
+/// Return the canonical unsigned serialization of a transfer.
+pub fn serialize_transaction(tx: &UtxoTransaction) -> Vec<u8> {
+    tx.unsigned_bytes()
+}
+
+/// Calculate a transfer transaction ID.
+pub fn transaction_id(tx: &UtxoTransaction) -> [u8; 32] {
+    tx.calculate_id()
+}
+
+/// Calculate the ID of either type of block transaction.
+pub fn block_transaction_id(tx: &BlockTransaction) -> [u8; 32] {
+    match tx {
+        BlockTransaction::Coinbase(coinbase) => coinbase.id,
+        BlockTransaction::Transfer(transfer) => transfer.id,
+    }
+}
+
+/// Calculate a domain-separated Merkle leaf.
+fn merkle_leaf(
+    transaction: &BlockTransaction,
+) -> [u8; 32] {
     let mut data = Vec::new();
 
-    data.extend_from_slice(b"TANGIBLE_TX_V1");
+    match transaction {
+        BlockTransaction::Coinbase(coinbase) => {
+            data.push(0);
+            data.extend_from_slice(&coinbase.id);
+        }
+        BlockTransaction::Transfer(transfer) => {
+            data.push(1);
+            data.extend_from_slice(&transfer.id);
+        }
+    }
 
-    let sender = tx.sender.as_bytes();
-    data.extend_from_slice(&(sender.len() as u32).to_le_bytes());
-    data.extend_from_slice(sender);
+    let mut prefixed = b"TANGIBLE_MERKLE_LEAF_V1".to_vec();
+    prefixed.extend_from_slice(&data);
 
-    let recipient = tx.recipient.as_bytes();
-    data.extend_from_slice(&(recipient.len() as u32).to_le_bytes());
-    data.extend_from_slice(recipient);
-
-    data.extend_from_slice(&tx.amount.to_le_bytes());
-    data.extend_from_slice(&tx.fee.to_le_bytes());
-
-    data
+    sha256(&prefixed)
 }
 
-/// Calculate a transaction ID from its contents.
-pub fn transaction_id(tx: &Transaction) -> [u8; 32] {
-    sha256(&serialize_transaction(tx))
+/// Calculate a Merkle parent from two child hashes.
+fn merkle_parent(
+    left: &[u8; 32],
+    right: &[u8; 32],
+) -> [u8; 32] {
+    let mut data = b"TANGIBLE_MERKLE_NODE_V1".to_vec();
+
+    data.extend_from_slice(left);
+    data.extend_from_slice(right);
+
+    sha256(&data)
 }
 
-/// Hash a transaction for the Merkle tree.
-pub fn transaction_hash(tx: &Transaction) -> [u8; 32] {
-    sha256(&serialize_transaction(tx))
-}
-
-/// Calculate a Merkle root from transaction hashes.
-pub fn merkle_root(transactions: &[Transaction]) -> [u8; 32] {
+/// Calculate the Merkle root of block transactions.
+pub fn merkle_root(
+    transactions: &[BlockTransaction],
+) -> [u8; 32] {
     if transactions.is_empty() {
         return sha256(b"TANGIBLE_EMPTY_MERKLE_V1");
     }
 
     let mut level: Vec<[u8; 32]> = transactions
         .iter()
-        .map(transaction_hash)
+        .map(merkle_leaf)
         .collect();
 
     while level.len() > 1 {
         let mut next_level = Vec::new();
 
         for pair in level.chunks(2) {
-            let left = pair[0];
+            let left = &pair[0];
 
             let right = if pair.len() == 2 {
-                pair[1]
+                &pair[1]
             } else {
-                pair[0]
+                left
             };
 
-            let mut data = Vec::with_capacity(65);
-
-            data.push(1);
-            data.extend_from_slice(&left);
-            data.extend_from_slice(&right);
-
-            next_level.push(sha256(&data));
+            next_level.push(merkle_parent(left, right));
         }
 
         level = next_level;
@@ -74,66 +95,34 @@ pub fn merkle_root(transactions: &[Transaction]) -> [u8; 32] {
 mod tests {
     use super::*;
 
-    fn sample_transaction() -> Transaction {
-        Transaction {
-            id: [0; 32],
-            sender: "Alice".to_string(),
-            recipient: "Bob".to_string(),
-            amount: 100,
-            fee: 1,
-        }
+    #[test]
+    fn empty_tree_has_deterministic_root() {
+        let first = merkle_root(&[]);
+        let second = merkle_root(&[]);
+
+        assert_eq!(first, second);
     }
 
     #[test]
-    fn empty_tree_has_root() {
-        let root = merkle_root(&[]);
-        assert_eq!(root.len(), 32);
-    }
-
-    #[test]
-    fn transaction_root_is_deterministic() {
-        let tx = sample_transaction();
+    fn merkle_parent_is_deterministic() {
+        let left = [1u8; 32];
+        let right = [2u8; 32];
 
         assert_eq!(
-            merkle_root(&[tx.clone()]),
-            merkle_root(&[tx])
+            merkle_parent(&left, &right),
+            merkle_parent(&left, &right)
         );
     }
 
     #[test]
-    fn transaction_id_is_deterministic() {
-        let tx = sample_transaction();
-
-        assert_eq!(
-            transaction_id(&tx),
-            transaction_id(&tx)
-        );
-    }
-
-    #[test]
-    fn transaction_id_does_not_depend_on_existing_id() {
-        let mut tx1 = sample_transaction();
-        let mut tx2 = sample_transaction();
-
-        tx1.id = [1; 32];
-        tx2.id = [2; 32];
-
-        assert_eq!(
-            transaction_id(&tx1),
-            transaction_id(&tx2)
-        );
-    }
-
-    #[test]
-    fn different_transaction_amounts_have_different_ids() {
-        let tx1 = sample_transaction();
-
-        let mut tx2 = sample_transaction();
-        tx2.amount = 200;
+    fn merkle_parent_changes_with_input() {
+        let left = [1u8; 32];
+        let right = [2u8; 32];
+        let different = [3u8; 32];
 
         assert_ne!(
-            transaction_id(&tx1),
-            transaction_id(&tx2)
+            merkle_parent(&left, &right),
+            merkle_parent(&left, &different)
         );
     }
 }
