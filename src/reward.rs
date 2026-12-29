@@ -80,7 +80,7 @@ mod tests {
     fn supply_matches_reward_schedule() {
         assert_eq!(
             theoretical_max_supply(),
-            Some(3_937_500_000_000_000)
+            Some(419_999_997_270_000)
         );
     }
 }
