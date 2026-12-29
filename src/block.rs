@@ -1,4 +1,16 @@
 
+use crate::coinbase::CoinbaseTransaction;
+use crate::config::BLOCK_VERSION;
+use crate::transaction::UtxoTransaction;
+
+/// Every transaction included in a block.
+#[derive(Debug, Clone)]
+pub enum BlockTransaction {
+    Coinbase(CoinbaseTransaction),
+    Transfer(UtxoTransaction),
+}
+
+/// Header containing the consensus information for a block.
 #[derive(Debug, Clone)]
 pub struct BlockHeader {
     pub version: u32,
@@ -11,40 +23,48 @@ pub struct BlockHeader {
     pub nonce: u64,
 }
 
+/// A Tangible blockchain block.
 #[derive(Debug, Clone)]
 pub struct Block {
     pub header: BlockHeader,
-    pub transactions: Vec<Transaction>,
-}
-
-#[derive(Debug, Clone)]
-pub struct Transaction {
-    pub id: [u8; 32],
-    pub sender: String,
-    pub recipient: String,
-    pub amount: u64,
-    pub fee: u64,
+    pub transactions: Vec<BlockTransaction>,
 }
 
 impl Block {
     pub fn new(
         height: u64,
         previous_hash: [u8; 32],
-        transactions: Vec<Transaction>,
+        transactions: Vec<BlockTransaction>,
         timestamp: u64,
+        difficulty_target: [u8; 32],
     ) -> Self {
         Self {
             header: BlockHeader {
-                version: 1,
+                version: BLOCK_VERSION,
                 height,
                 previous_hash,
                 transaction_root: [0; 32],
                 state_root: [0; 32],
                 timestamp,
-                difficulty_target: [0xff; 32],
+                difficulty_target,
                 nonce: 0,
             },
             transactions,
         }
+    }
+
+    pub fn height(&self) -> u64 {
+        self.header.height
+    }
+
+    pub fn transaction_count(&self) -> usize {
+        self.transactions.len()
+    }
+
+    pub fn has_coinbase(&self) -> bool {
+        matches!(
+            self.transactions.first(),
+            Some(BlockTransaction::Coinbase(_))
+        )
     }
 }
